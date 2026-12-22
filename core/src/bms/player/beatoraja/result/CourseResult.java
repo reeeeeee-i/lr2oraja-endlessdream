@@ -120,6 +120,10 @@ public class CourseResult extends AbstractResult {
     					logger.info("{}: 疑似BSS/MSS変換が適用されたコースプレイのためスコア送信をスキップしました。", irc.config.getIrname());
     					continue;
     				}
+    				if (IRUtil.shouldSkipForceLnmodeScoreSend(irc.config.getIrname(), resource.isCourseForceLnmodeApplied())) {
+    					logger.info("{}: Force LNMODE で LN 種別が書き換わったコースプレイのためスコア送信をスキップしました。", irc.config.getIrname());
+    					continue;
+    				}
     				// 拡張子.bmcの譜面を含むコースはBMS-IRへのスコア送信を一時的にスキップする（将来廃止予定）
     				if (IRUtil.shouldSkipBmcScoreSend(irc.config.getIrname(), resource.getCourseData())) {
     					logger.info("{}: 拡張子.bmcの譜面を含むためコーススコア送信をスキップしました。", irc.config.getIrname());

@@ -261,6 +261,7 @@ public class BMSPlayer extends MainState {
 			if(playinfo.rand != null && playinfo.rand.length > 0) {
 				model = resource.loadBMSModel(playinfo.rand);
 				resource.setPseudoBssApplied(model.getLntype(), PseudoBssConverter.isConverted(model));
+				resource.setForceLnmodeApplied(model);
 				// 暫定処置
 				conditionalInitialMarginTime = BMSModelUtils.setStartNoteTime(model, 1000);
 				BMSPlayerRule.validate(model);
@@ -597,6 +598,9 @@ public class BMSPlayer extends MainState {
 			// 譜面オプション適用前に行い、ノーツ数・判定対象を本体モデルと揃える
 			if (!PlayerResource.applyLnOptions(m, forceLnmode, pseudoBssAsBss).isEmpty()) {
 				resource.recordPseudoBssApplied(m.getLntype());
+			}
+			if (PlayerResource.isForceLnmodeRewritten(m)) {
+				resource.setForceLnmodeApplied(m);
 			}
 			for (java.util.function.Consumer<BMSModel> step : branchModSteps) {
 				step.accept(m);

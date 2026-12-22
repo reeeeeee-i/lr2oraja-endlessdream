@@ -154,6 +154,10 @@ public final class PlayerResource {
 	private Boolean pseudoBssOverride;
 	private boolean pseudoBssApplied;
 	private boolean[] courseStagePseudoBssApplied;
+	/** 現在の単曲プレイで Force LNMODE により LN 種別が書き換わったか */
+	private boolean forceLnmodeApplied;
+	/** コースの 1 曲以上で Force LNMODE により LN 種別が書き換わったか */
+	private boolean courseForceLnmodeApplied;
 	private int[] courseStageLntypes;
 	// Full list of difficult tables that contains current song
 	private List<String> reverseLookup = new ArrayList<>();
@@ -194,6 +198,8 @@ public final class PlayerResource {
 		pseudoBssApplied = false;
 		courseStagePseudoBssApplied = null;
 		courseStageLntypes = null;
+		forceLnmodeApplied = false;
+		courseForceLnmodeApplied = false;
 	}
 
 	public boolean setBMSFile(final Path f, BMSPlayerMode mode) {
@@ -212,6 +218,7 @@ public final class PlayerResource {
 		}
 		pseudoBssOptionEnabled = isPseudoBssEffective();
 		setPseudoBssApplied(model.getLntype(), PseudoBssConverter.isConverted(model));
+		setForceLnmodeApplied(model);
 
 		if (this.songdata != null && (model.getBackbmp() == null || model.getBackbmp().length() == 0)) {
 			if (this.songdata.getBackbmp() != null && this.songdata.getBackbmp().length() > 0) {
@@ -300,6 +307,41 @@ public final class PlayerResource {
 	/** {@link BMSModel#getValues()} のキー: Force LNMODE で書き換える前の譜面の #LNMODE */
 	private static final String VALUE_CHART_LNMODE = "forcelnmode.chartLnmode";
 
+	/** {@link BMSModel#getValues()} のキー: Force LNMODE で実際に LN 種別が変わるノーツがあった */
+	private static final String VALUE_FORCE_LNMODE_REWRITTEN = "forcelnmode.rewritten";
+
+	/** 読み込んだ譜面の LN 種別が Force LNMODE により書き換わっているか */
+	public static boolean isForceLnmodeRewritten(BMSModel model) {
+		return model != null && model.getValues().containsKey(VALUE_FORCE_LNMODE_REWRITTEN);
+	}
+
+	/**
+	 * Force LNMODE の適用で、プレイする LN 種別が譜面の指定から変わるノーツがあるか (書き換え前に呼ぶ)
+	 *
+	 * @param chartLnmode 書き換える前の譜面側 #LNMODE。分岐後モデルは指定が破棄された状態で作られるため参照する
+	 */
+	private static boolean changesLnType(BMSModel model, int forceLnmode, int chartLnmode) {
+		if (forceLnmode == PlayerConfig.FORCE_LNMODE_OFF || (forceLnmode == PlayerConfig.FORCE_LNMODE_LN_TO_CN
+				&& !PseudoBssConverter.isTargetLntype(model.getLntype()))) {
+			return false;
+		}
+		// 本体側 (LNTYPE_*) と譜面側 (LongNote.TYPE_*) は番号が 1 つずれる
+		final int playedType = model.getLntype() + 1;
+		for (TimeLine tl : model.getAllTimeLines()) {
+			for (int i = 0; i < tl.getLaneCount(); i++) {
+				if (tl.getNote(i) instanceof LongNote ln && !ln.isDummy()) {
+					final int type = ln.getType() != LongNote.TYPE_UNDEFINED ? ln.getType() : chartLnmode;
+					final boolean target = forceLnmode == PlayerConfig.FORCE_LNMODE_ALWAYS
+							|| type == LongNote.TYPE_LONGNOTE || type == LongNote.TYPE_HELLLONGNOTE;
+					if (target && type != LongNote.TYPE_UNDEFINED && type != playedType) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	}
+
 	/**
 	 * Force LNMODE と疑似BSS/MSS変換を適用する。
 	 * 疑似BSS/MSS変換の可否は、Force LNMODE で破棄する前の譜面側 #LNMODE で判断する。
@@ -314,6 +356,9 @@ public final class PlayerResource {
 		final String chartLnmode = model.getValues().computeIfAbsent(VALUE_CHART_LNMODE,
 				key -> String.valueOf(model.getLnmode()));
 		final boolean chartChargeNote = PseudoBssConverter.isChartChargeNote(Integer.parseInt(chartLnmode));
+		if (changesLnType(model, forceLnmode, Integer.parseInt(chartLnmode))) {
+			model.getValues().put(VALUE_FORCE_LNMODE_REWRITTEN, "true");
+		}
 		applyForceLnmode(model, forceLnmode);
 		final PseudoBssConverter.Result result = pseudoBssAsBss && !chartChargeNote
 				? PseudoBssConverter.convert(model)
@@ -549,6 +594,10 @@ public final class PlayerResource {
 			courseStagePseudoBssApplied[i] = PseudoBssConverter.isConverted(course[i]);
 			courseStageLntypes[i] = course[i].getLntype();
 		}
+		courseForceLnmodeApplied = false;
+		for (BMSModel model : course) {
+			courseForceLnmodeApplied |= isForceLnmodeRewritten(model);
+		}
 		updateCourseScore = true;
 		return true;
 	}
@@ -637,6 +686,7 @@ public final class PlayerResource {
 		tablelevel = lev;
 		pseudoBssOptionEnabled = isPseudoBssEffective();
 		pseudoBssApplied = PseudoBssConverter.isConverted(model);
+		setForceLnmodeApplied(model);
 	}
 
 	/**
@@ -671,6 +721,28 @@ public final class PlayerResource {
 			pseudoBssOptionEnabled = isPseudoBssEffective();
 		}
 		return model;
+	}
+
+	/**
+	 * 現在の単曲（およびコース）の Force LNMODE 適用状態を、読み込んだ譜面から更新する
+	 */
+	public void setForceLnmodeApplied(BMSModel model) {
+		forceLnmodeApplied = isForceLnmodeRewritten(model);
+		courseForceLnmodeApplied |= forceLnmodeApplied;
+	}
+
+	/**
+	 * 現在の単曲プレイで Force LNMODE により LN 種別が書き換わったかを返す
+	 */
+	public boolean isForceLnmodeApplied() {
+		return forceLnmodeApplied;
+	}
+
+	/**
+	 * コースプレイにおいて1曲以上 Force LNMODE により LN 種別が書き換わったかを返す
+	 */
+	public boolean isCourseForceLnmodeApplied() {
+		return courseForceLnmodeApplied;
 	}
 
 	/**

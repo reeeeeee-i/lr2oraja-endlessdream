@@ -165,6 +165,40 @@ class ForceLnmodeTest {
         }
     }
 
+    /** 譜面の指定から LN 種別が変わる場合だけ、書き換わったと判定する */
+    @Test
+    void rewrittenOnlyWhenPlayedLnTypeDiffersFromChart() {
+        final int off = PlayerConfig.FORCE_LNMODE_OFF;
+        final int always = PlayerConfig.FORCE_LNMODE_ALWAYS;
+        final int lnToCn = PlayerConfig.FORCE_LNMODE_LN_TO_CN;
+        // { force, 本体の LN モード, 譜面の LN 種別, 書き換わるか (0/1) }
+        final int[][] cases = {
+                { off, 0, 2, 0 }, { always, 1, 0, 0 }, { always, 1, 2, 0 }, { always, 0, 2, 1 }, { always, 2, 1, 1 },
+                { lnToCn, 0, 2, 0 }, { lnToCn, 1, 1, 1 }, { lnToCn, 1, 3, 0 }, { lnToCn, 2, 4, 1 },
+        };
+        for (int[] c : cases) {
+            BMSModel model = chart(c[1], c[2], c[2], new LongNote[2]);
+            PlayerResource.applyLnOptions(model, c[0], false);
+            assertEquals(c[3] == 1, PlayerResource.isForceLnmodeRewritten(model), java.util.Arrays.toString(c));
+        }
+    }
+
+    /** 指定が破棄された状態で作られる分岐後モデルも、元の #LNMODE から判定する */
+    @Test
+    void rewrittenIsJudgedByOriginalLnmodeForBranchedModel() {
+        BMSModel branched = chart(0, 0, 0, new LongNote[2]);
+        branched.getValues().put("forcelnmode.chartLnmode", "2");
+        PlayerResource.applyLnOptions(branched, PlayerConfig.FORCE_LNMODE_ALWAYS, false);
+        assertTrue(PlayerResource.isForceLnmodeRewritten(branched));
+    }
+
+    @Test
+    void forceLnmodeScoreIsSentOnlyToRianIr() {
+        assertTrue(bms.player.beatoraja.ir.IRUtil.shouldSkipForceLnmodeScoreSend("Bokutachi", true));
+        assertFalse(bms.player.beatoraja.ir.IRUtil.shouldSkipForceLnmodeScoreSend("rianIR", true));
+        assertFalse(bms.player.beatoraja.ir.IRUtil.shouldSkipForceLnmodeScoreSend("Bokutachi", false));
+    }
+
     /** 読み込み後にアシストで LN を削除しても、枠は変わらない */
     @Test
     void scoreSlotIsKeptAfterAssistRemovesLongNotes() {
