@@ -65,6 +65,9 @@ class ForceLnmodeScoreCopyTest {
                 existing, song(existing, SongData.FEATURE_CHARGENOTE),
                 playedAsLn, song(playedAsLn, SongData.FEATURE_CHARGENOTE));
 
+        assertEquals(-1, accessor.copyDefinedChargeNoteScores(hashes -> new SongData[0]),
+                "曲データを参照できない場合は未完了");
+
         int copied = accessor.copyDefinedChargeNoteScores(
                 hashes -> Arrays.stream(hashes).map(songs::get).toArray(SongData[]::new));
 

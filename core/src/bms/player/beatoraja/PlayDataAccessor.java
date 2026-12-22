@@ -514,13 +514,19 @@ public final class PlayDataAccessor {
 	 * ノーツ数が譜面と合わない記録 (ALWAYS で LN としてプレイしたもの等) は複写しない。
 	 *
 	 * @param songsByHash sha256 の配列から曲データを返す関数
-	 * @return 複写した件数
+	 * @return 複写した件数。曲データを 1 件も参照できず、複写の要否を判断できなかった場合は -1
 	 */
 	public int copyDefinedChargeNoteScores(Function<String[], SongData[]> songsByHash) {
 		final Map<String, ScoreData> sources = new HashMap<>();
 		final List<ScoreData> slot0 = scoredb.getScoreDatas("mode = 0");
-		if (slot0 == null) {
-			return 0;
+		// 複写先の既存の記録は、曲ごとに問い合わせず一括で取得する
+		final List<ScoreData> chargeNoteSlots = scoredb.getScoreDatas("mode IN (1, 2)");
+		if (slot0 == null || chargeNoteSlots == null) {
+			return -1;
+		}
+		final Set<String> existing = new HashSet<>();
+		for (ScoreData score : chargeNoteSlots) {
+			existing.add(score.getSha256() + score.getMode());
 		}
 		for (ScoreData score : slot0) {
 			sources.put(score.getSha256(), score);
@@ -529,14 +535,16 @@ public final class PlayDataAccessor {
 		final String[] hashes = sources.keySet().toArray(new String[0]);
 		final List<ScoreData> copies = new ArrayList<>();
 		final int chunk = 500;
+		int resolved = 0;
 		for (int from = 0; from < hashes.length; from += chunk) {
 			final SongData[] songs = songsByHash.apply(Arrays.copyOfRange(hashes, from, Math.min(hashes.length, from + chunk)));
+			resolved += songs.length;
 			for (SongData song : songs) {
 				final int slot = ScoreLnmode.definedChargeNoteSlot(song);
 				// 同じ曲が複数の場所にある場合に備え、取り出した記録は 1 回だけ使う
 				final ScoreData score = slot != 0 ? sources.remove(song.getSha256()) : null;
 				if (score != null && score.getNotes() == song.getNotes()
-						&& scoredb.getScoreData(song.getSha256(), slot) == null) {
+						&& !existing.contains(song.getSha256() + slot)) {
 					score.setMode(slot);
 					copies.add(score);
 				}
@@ -545,7 +553,7 @@ public final class PlayDataAccessor {
 		if (!copies.isEmpty()) {
 			scoredb.setScoreData(copies.toArray(new ScoreData[0]));
 		}
-		return copies.size();
+		return resolved > 0 ? copies.size() : -1;
 	}
 
 	public void deleteScoreData(BMSModel model, int lnmode) {
