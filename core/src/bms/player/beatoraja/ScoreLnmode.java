@@ -143,7 +143,13 @@ public final class ScoreLnmode {
 		return slot(playedFeature(song), lnmode, isForced());
 	}
 
-	/** IR の譜面情報 (譜面本来の LN 種別) の枠 */
+	/**
+	 * IR の譜面情報 (譜面本来の LN 種別) の枠
+	 *
+	 * @param chart IR の譜面情報
+	 * @param lnmode 本体側の LN モード。Force LNMODE が有効で chart.mode がある場合はこの引数を使わず、
+	 *               該当モードの設定値を使う (選曲画面から作る譜面情報の lntype は常に 0 のため)
+	 */
 	public static int of(IRChartData chart, int lnmode) {
 		final int feature = (chart.hasUndefinedLN ? SongData.FEATURE_UNDEFINEDLN : 0)
 				| (chart.hasLN ? SongData.FEATURE_LONGNOTE : 0)
