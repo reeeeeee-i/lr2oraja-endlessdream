@@ -13,6 +13,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Force LNMODE: 譜面側の LN 種別を破棄する処理の単体テスト
  */
+// ScoreLnmode の静的な設定を書き換えるため、他のテストクラスと並列に実行しない
+@org.junit.jupiter.api.parallel.Isolated
 class ForceLnmodeTest {
 
     @Test
