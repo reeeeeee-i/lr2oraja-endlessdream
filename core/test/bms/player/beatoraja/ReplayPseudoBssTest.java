@@ -16,6 +16,7 @@ import com.badlogic.gdx.utils.Json;
 import bms.model.BMSModel;
 import bms.model.ChartInformation;
 import bms.player.beatoraja.play.PseudoBssConverter;
+import bms.player.beatoraja.song.SongData;
 
 /**
  * リプレイ再生時に、記録時の疑似BSS/MSS変換の有無で譜面を読み込むことのテスト
@@ -62,6 +63,8 @@ class ReplayPseudoBssTest {
         set(resource, "model", loaded);
         set(resource, "pseudoBssOptionEnabled", false);
         assertFalse(resource.isPseudoBssEffective());
+        SongData songdata = new SongData(loaded, false);
+        set(resource, "songdata", songdata);
 
         // 変換ありで記録したリプレイを再生する → 変換して読み直す
         BMSModel replayModel = resource.setPseudoBssOverride(true);
@@ -70,6 +73,7 @@ class ReplayPseudoBssTest {
         assertTrue(PseudoBssConverter.isConverted(replayModel));
         assertTrue(resource.isPseudoBssApplied());
         assertEquals(loaded.getTotalNotes() - 1, replayModel.getTotalNotes());
+        assertEquals(replayModel.getTotalNotes(), songdata.getNotes(), "曲データのノーツ数も追従する");
 
         // 同じ状態ならば読み直さない
         assertSame(replayModel, resource.setPseudoBssOverride(true));

@@ -715,6 +715,10 @@ public final class PlayerResource {
 			if (reloaded != null) {
 				model = reloaded;
 				setPseudoBssApplied(model.getLntype(), PseudoBssConverter.isConverted(model));
+				// 変換の有無で総ノーツ数が変わるため、曲データも読み直した譜面に合わせる
+				if (songdata != null) {
+					songdata.setBMSModel(model);
+				}
 			}
 		}
 		if (model != null) {
